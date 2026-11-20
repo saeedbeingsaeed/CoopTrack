@@ -149,6 +149,32 @@ class StageChange(models.Model):
         return f"{start} → {self.get_to_stage_display()}"
 
 
+class ApplicationNote(models.Model):
+    # One entry in an application's notes log: interview feedback, recruiter emails and so on.
+    # Entries are only ever added, so the log doubles as a history of updates.
+    owner_field = "application__user"
+
+    class Kind(models.TextChoices):
+        GENERAL = "general", "General"
+        INTERVIEW = "interview", "Interview feedback"
+        RECRUITER = "recruiter", "Recruiter"
+
+    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="note_entries")
+    kind = models.CharField(max_length=10, choices=Kind, default=Kind.GENERAL)
+    text = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+    via = models.CharField(max_length=10, choices=Via, default=Via.WEB)
+
+    objects = OwnedQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["application", "-created_at"])]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} note on {self.application}"
+
+
 class StageSnapshot(models.Model):
     # Where UndoHistory (the Memento caretaker) keeps its mementos.
     owner_field = "application__user"

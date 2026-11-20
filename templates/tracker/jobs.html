@@ -3,7 +3,7 @@
 {% block content %}
   <div>
     <h1 class="text-2xl font-semibold tracking-tight">Find jobs</h1>
-    <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Search live postings from Adzuna and save the ones you like to your board.</p>
+    <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Search job postings and save the ones you like to your board.</p>
   </div>
 
   <form method="get" action="{% url 'tracker:jobs' %}" role="search" class="card mt-6 grid gap-3 p-4 sm:grid-cols-[2fr_1.5fr_1.5fr_auto] sm:items-end"
@@ -36,7 +36,7 @@
       {% else %}
         <p class="text-sm text-zinc-600 dark:text-zinc-400">
           {{ postings|length }} posting{{ postings|length|pluralize }}
-          {% if is_sample %}· <strong>Sample postings</strong>: live search turns on when Adzuna keys are set.{% else %}from Adzuna{% endif %}
+          from {{ source_name }}
         </p>
         <ul class="mt-3 grid gap-3 lg:grid-cols-2">
           {% for posting in postings %}

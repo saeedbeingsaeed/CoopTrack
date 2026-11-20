@@ -17,7 +17,7 @@ from . import csv_io, stats
 from .domain.errors import CoopTrackError, InvalidMove, JobSearchError, NotFound
 from .domain.ranking import DEFAULT_RANKING, RANKINGS
 from .forms import ApplicationForm, ImportForm, ResumeVersionForm
-from .models import Application, ResumeVersion, Stage, Via
+from .models import Application, ApplicationNote, ResumeVersion, Stage, Via
 from .scoping import OwnedObjectMixin
 from .services import ApplicationService
 
@@ -184,11 +184,12 @@ class ApplicationDetailView(OwnedObjectMixin, DetailView):
     template_name = "tracker/application_detail.html"
 
     def get_queryset(self):
-        return super().get_queryset().select_related("resume_version").prefetch_related("history")
+        return super().get_queryset().select_related("resume_version").prefetch_related("history", "note_entries")
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(stages=Stage.choices, **kwargs)
         context["can_undo"] = self.object.undo_history.can_undo()
+        context["note_kinds"] = ApplicationNote.Kind.choices
         # Pair each change with the next one to show time spent in each stage.
         changes = list(self.object.history.all())
         context["timeline"] = [
@@ -261,7 +262,22 @@ class ApplicationUndoView(OwnedObjectMixin, SingleObjectMixin, View):
         return with_events(HttpResponse(status=204), **{"applications-changed": None, "toast": {"message": message}})
 
 
-# Find jobs (Adzuna)
+class ApplicationNoteView(OwnedObjectMixin, SingleObjectMixin, View):
+    http_method_names = ["post"]
+    model = Application
+
+    def post(self, request, *args, **kwargs):
+        application = self.get_object()
+        try:
+            service_for(request).add_note(application, request.POST.get("text", ""), request.POST.get("kind", ""))
+        except CoopTrackError as problem:
+            messages.error(request, str(problem))
+        else:
+            messages.success(request, "Note added.")
+        return redirect("tracker:detail", application.pk)
+
+
+# Find jobs
 
 
 class JobSearchView(TemplateView):
@@ -282,7 +298,7 @@ class JobSearchView(TemplateView):
             else:
                 context.update(
                     postings=results.postings,
-                    is_sample=results.is_sample,
+                    source_name=results.source_name,
                     saved_urls=service.saved_posting_urls(results.postings),
                 )
         return context

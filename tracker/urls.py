@@ -13,6 +13,7 @@ urlpatterns = [
     path("applications/<int:pk>/delete/", views.ApplicationDeleteView.as_view(), name="delete"),
     path("applications/<int:pk>/stage/", views.ApplicationStageView.as_view(), name="stage"),
     path("applications/<int:pk>/undo/", views.ApplicationUndoView.as_view(), name="undo"),
+    path("applications/<int:pk>/notes/", views.ApplicationNoteView.as_view(), name="add_note"),
     path("jobs/", views.JobSearchView.as_view(), name="jobs"),
     path("jobs/<str:posting_id>/save/", views.SavePostingView.as_view(), name="save_posting"),
     path("stats/", views.StatsView.as_view(), name="stats"),

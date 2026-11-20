@@ -6,15 +6,19 @@
 #   python manage.py cooptrack --user you@example.com undo 12
 #   python manage.py cooptrack --user you@example.com history 12
 #   python manage.py cooptrack --user you@example.com search "developer co-op" --where Hamilton --rank student
-#   python manage.py cooptrack --user you@example.com save adzuna-123456
+#   python manage.py cooptrack --user you@example.com save <id from a search>
+#   python manage.py cooptrack --user you@example.com note 12 "Recruiter wants a call Friday" --kind recruiter
+#   python manage.py cooptrack --user you@example.com notes 12
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from tracker.domain.errors import CoopTrackError
 from tracker.domain.ranking import DEFAULT_RANKING, RANKINGS
-from tracker.models import Stage, Via
+from tracker.models import ApplicationNote, Stage, Via
+from tracker.providers import get_job_source
 from tracker.services import ApplicationService
 
 # "applied", "online-assessment" (or "oa"), ...
@@ -33,6 +37,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--user", required=True, help="email address of the account to act as")
+        parser.add_argument("--provider", help="job provider(s) for this run (default: JOB_PROVIDER in .env)")
         sub = parser.add_subparsers(dest="action", required=True)
 
         p = sub.add_parser("list", help="list applications")
@@ -48,7 +53,15 @@ class Command(BaseCommand):
         p = sub.add_parser("history", help="show every stage change of an application")
         p.add_argument("id", type=int)
 
-        p = sub.add_parser("search", help="search job postings (Adzuna)")
+        p = sub.add_parser("note", help="add a note to an application's notes log")
+        p.add_argument("id", type=int)
+        p.add_argument("text")
+        p.add_argument("--kind", default="general", choices=[kind for kind, _ in ApplicationNote.Kind.choices])
+
+        p = sub.add_parser("notes", help="show an application's notes log, newest first")
+        p.add_argument("id", type=int)
+
+        p = sub.add_parser("search", help="search job postings")
         p.add_argument("keywords")
         p.add_argument("--where", default="")
         p.add_argument("--rank", default=DEFAULT_RANKING, choices=list(RANKINGS))
@@ -60,7 +73,11 @@ class Command(BaseCommand):
         user = get_user_model().objects.filter(email__iexact=options["user"]).first()
         if user is None:
             raise CommandError(f"No account with the email {options['user']}.")
-        service = ApplicationService(user, via=Via.CLI)
+        try:
+            source = get_job_source(options["provider"]) if options["provider"] else None
+        except ImproperlyConfigured as problem:
+            raise CommandError(str(problem)) from problem
+        service = ApplicationService(user, via=Via.CLI, job_source=source)
         try:
             getattr(self, f"do_{options['action']}")(service, options)
         except CoopTrackError as problem:
@@ -97,10 +114,24 @@ class Command(BaseCommand):
                 f"{when}  {action:<5} {start:>18} → {change.get_to_stage_display():<18} via {change.get_via_display()}"
             )
 
+    def do_note(self, service, options):
+        note = service.add_note(options["id"], options["text"], options["kind"])
+        kind = note.get_kind_display().lower()
+        self.stdout.write(self.style.SUCCESS(f"Note added to {note.application.company} ({kind})."))
+
+    def do_notes(self, service, options):
+        notes = service.notes(options["id"])
+        for note in notes:
+            when = timezone.localtime(note.created_at).strftime("%Y-%m-%d %H:%M")
+            self.stdout.write(f"{when}  {note.get_kind_display():<18} via {note.get_via_display()}")
+            self.stdout.write(f"    {note.text}")
+        if not notes:
+            self.stdout.write("No notes yet.")
+
     def do_search(self, service, options):
         results = service.search_jobs(options["keywords"], options["where"], options["rank"])
-        source = "sample postings (no Adzuna keys set)" if results.is_sample else "Adzuna"
-        self.stdout.write(f"{len(results.postings)} results from {source}, sorted by {results.ranking.label.lower()}:")
+        count, source = len(results.postings), results.source_name
+        self.stdout.write(f"{count} results from {source}, sorted by {results.ranking.label.lower()}:")
         for p in results.postings:
             extra = " · ".join(x for x in (p.pay, p.location) if x)
             self.stdout.write(f"  [{p.id}] {p.title} · {p.company}" + (f" · {extra}" if extra else ""))

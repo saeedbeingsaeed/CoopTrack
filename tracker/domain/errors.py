@@ -20,3 +20,7 @@ class NothingToUndo(CoopTrackError):
 
 class JobSearchError(CoopTrackError):
     pass
+
+
+class InvalidNote(CoopTrackError):
+    pass

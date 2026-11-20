@@ -8,10 +8,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from django.conf import settings
 from django.core.cache import cache
+from django.core.exceptions import ImproperlyConfigured
 
-from .domain.errors import JobSearchError
-from .domain.postings import JobSource, Posting
+from ..domain.errors import JobSearchError
+from ..domain.postings import JobSource, Posting
 
 SEARCH_URL = "https://api.adzuna.com/v1/api/jobs/{country}/search/1"
 # The free plan has very few calls, and changing the sort order shouldn't spend
@@ -20,6 +22,8 @@ CACHE_SECONDS = 30 * 60
 
 
 class AdzunaJobSource(JobSource):
+    name = "Adzuna"
+
     def __init__(self, app_id, app_key, country="ca", timeout=10):
         self.app_id = app_id
         self.app_key = app_key
@@ -54,6 +58,12 @@ class AdzunaJobSource(JobSource):
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
             raise JobSearchError("Couldn't reach Adzuna. Try again in a minute.") from error
         return [to_posting(item) for item in body.get("results", [])]
+
+
+def build():
+    if not (settings.ADZUNA_APP_ID and settings.ADZUNA_APP_KEY):
+        raise ImproperlyConfigured("JOB_PROVIDER uses adzuna, but ADZUNA_APP_ID and ADZUNA_APP_KEY aren't set.")
+    return AdzunaJobSource(settings.ADZUNA_APP_ID, settings.ADZUNA_APP_KEY, settings.ADZUNA_COUNTRY)
 
 
 def to_posting(item):

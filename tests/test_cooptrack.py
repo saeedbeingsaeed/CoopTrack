@@ -8,13 +8,14 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.urls import reverse
 
-from tracker.adzuna import to_posting
 from tracker.domain.errors import InvalidMove, NotFound, NothingToUndo
-from tracker.domain.postings import JobSource, Posting, SampleJobSource
+from tracker.domain.postings import JobSource, Posting
 from tracker.domain.ranking import RANKINGS, get_ranking
 from tracker.domain.stages import state_for
 from tracker.forms import ApplicationForm
 from tracker.models import Application, JobPosting, Stage, StageSnapshot, Via
+from tracker.providers.adzuna import to_posting
+from tracker.providers.sample import SampleJobSource
 from tracker.services import ApplicationService
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
@@ -175,17 +176,15 @@ def test_search_caches_postings_and_save_adds_them_to_the_board_once(user):
         service.save_posting("missing")
 
 
-def test_find_jobs_page_uses_sample_postings_without_adzuna_keys(signed_in, settings):
-    settings.ADZUNA_APP_ID = settings.ADZUNA_APP_KEY = ""
+def test_find_jobs_page_uses_the_sample_provider_by_default(signed_in, settings):
     response = signed_in.get(reverse("tracker:jobs"), {"q": "developer", "rank": "student"})
     content = response.content.decode()
     assert response.status_code == 200
-    assert "Sample postings" in content
+    assert "from local sample data" in content
     assert content.index("Software Developer Co-op") < content.index("Junior Backend Developer")
 
 
-def test_saving_a_posting_from_the_page(signed_in, user, settings):
-    settings.ADZUNA_APP_ID = ""
+def test_saving_a_posting_from_the_page(signed_in, user):
     signed_in.get(reverse("tracker:jobs"), {"q": "developer"})
     posting_id = SampleJobSource().search("", "", 1)[0].id
 
@@ -198,7 +197,7 @@ def test_saving_a_posting_from_the_page(signed_in, user, settings):
 def test_adzuna_repeats_a_search_from_the_cache(monkeypatch):
     from django.core.cache import cache
 
-    from tracker import adzuna
+    from tracker.providers import adzuna
 
     cache.clear()
     calls = []
@@ -294,10 +293,9 @@ def test_cli_and_website_share_the_same_logic_and_data(signed_in, user, make_app
     assert "via Command line" in history and "via Website" in history and "undo" in history
 
 
-def test_cli_search_and_save(user, settings):
-    settings.ADZUNA_APP_ID = ""
+def test_cli_search_and_save(user):
     output = cli(user, "search", "developer", "--rank", "pay")
-    assert "sample postings" in output and "[s-5] Full-Stack Developer" in output
+    assert "from local sample data" in output and "[s-5] Full-Stack Developer" in output
     assert "Saved #" in cli(user, "save", "s-5")
     assert Application.objects.for_user(user).get().history.get().via == Via.CLI
 

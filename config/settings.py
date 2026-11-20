@@ -147,8 +147,11 @@ DEFAULT_FROM_EMAIL = "CoopTrack <noreply@cooptrack.local>"
 
 CONTACT_EMAIL = env("CONTACT_EMAIL")
 
-# --- Job search (Adzuna) ------------------------------------------------------
-# Keys from https://developer.adzuna.com. Without them, Find jobs shows sample postings.
+# --- Job search ---------------------------------------------------------------
+# JOB_PROVIDER picks where postings come from: sample (default, local, no network),
+# adzuna, or campus. Several can be searched together: JOB_PROVIDER=adzuna,campus.
+JOB_PROVIDER = env("JOB_PROVIDER", "sample")
+# Only used by the adzuna provider (keys from https://developer.adzuna.com).
 ADZUNA_APP_ID = env("ADZUNA_APP_ID")
 ADZUNA_APP_KEY = env("ADZUNA_APP_KEY")
 ADZUNA_COUNTRY = env("ADZUNA_COUNTRY", "ca")

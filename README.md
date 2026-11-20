@@ -8,8 +8,11 @@ My SFWRTECH 4SA3 term project.
 
 ## Features
 
-- **Find jobs**: search live postings from the [Adzuna](https://developer.adzuna.com) API, sort them, and save
-  one to your board.
+- **Find jobs**: search job postings, sort them, and save one to your board. Postings come from whichever
+  provider `JOB_PROVIDER` names: [Adzuna](https://developer.adzuna.com) (live), a local sample board, or a
+  campus board. Several can be searched at once, and the same job on two boards is listed once.
+- **Notes log**: add dated notes to an application (interview feedback, recruiter emails) and read them back
+  as a history.
 - **Board**: drag applications from Saved to Offer. They only move forward (skipping is fine), anything open
   can go to Rejected, and Offer and Rejected are final.
 - **Undo**: every move can be undone, from the toast or the application page.
@@ -30,7 +33,7 @@ Needs Python 3.12+.
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # fill in the database URL and Adzuna keys
+cp .env.example .env        # fill in the database URL; for live postings set JOB_PROVIDER=adzuna and the Adzuna keys
 python manage.py migrate
 bin/tailwind -i assets/app.css -o static/dist/app.css
 python manage.py runserver
@@ -46,7 +49,18 @@ python manage.py cooptrack --user you@example.com move 12 interview
 python manage.py cooptrack --user you@example.com undo 12
 python manage.py cooptrack --user you@example.com history 12
 python manage.py cooptrack --user you@example.com search "developer co-op" --where Ontario --rank student
-python manage.py cooptrack --user you@example.com save adzuna-5012345678
+python manage.py cooptrack --user you@example.com save s-5
+python manage.py cooptrack --user you@example.com note 12 "Recruiter wants a call Friday" --kind recruiter
+python manage.py cooptrack --user you@example.com notes 12
+python manage.py cooptrack --user you@example.com --provider campus search "developer"   # one run, another provider
+```
+
+Choosing the job provider (set in `.env`, read at startup):
+
+```
+JOB_PROVIDER=sample          # local stand-in data, no network (default)
+JOB_PROVIDER=adzuna          # live postings, needs ADZUNA_APP_ID and ADZUNA_APP_KEY
+JOB_PROVIDER=sample,campus   # search several at once; duplicates are removed
 ```
 
 Tests: `pytest` (and `pytest -m e2e` for the browser tests).
@@ -59,14 +73,16 @@ tracker/
   services.py    ApplicationService, used by both the website and the CLI
   views.py       website
   management/commands/cooptrack.py   CLI
-  adzuna.py      Adzuna API client
+  providers/     job providers (adzuna, sample, campus), the registry that picks one, and the
+                 aggregate that searches several at once
   models.py      database tables
 accounts/        sign-in, demo, settings, account deletion
 templates/, static/
 ```
 
 - **Cloud database**: PostgreSQL on Supabase, through the Django ORM.
-- **Third-party service**: Adzuna job search REST API.
+- **Third-party service**: Adzuna job search REST API, behind a provider interface so it can be swapped
+  for another provider by changing `JOB_PROVIDER`.
 - **Two interfaces, one implementation**: the website and the CLI both call `ApplicationService`, so the
   rules aren't duplicated.
 
@@ -81,6 +97,6 @@ templates/, static/
 ### Non-functional requirements
 
 - **Traceability**: every stage change writes a history row (stages, time, interface, undo or not) in the same
-  transaction as the change.
+  transaction as the change. Notes record the interface too.
 - **Maintainability**: rules live in the domain package, changes go through one service, and the interfaces
   only handle input and output. Access to a user's data is checked in one place (`tracker/scoping.py`).

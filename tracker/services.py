@@ -5,29 +5,21 @@
 
 from dataclasses import dataclass
 
-from django.conf import settings
 from django.db import transaction
 
-from .domain.errors import NotFound, NothingToUndo
-from .domain.postings import Posting, SampleJobSource
+from .domain.errors import InvalidNote, NotFound, NothingToUndo
+from .domain.postings import Posting
 from .domain.ranking import DEFAULT_RANKING, RankingStrategy, get_ranking
 from .domain.stages import Stage
-from .models import Application, JobPosting, Via
-
-
-def get_job_source():
-    if settings.ADZUNA_APP_ID and settings.ADZUNA_APP_KEY:
-        from .adzuna import AdzunaJobSource
-
-        return AdzunaJobSource(settings.ADZUNA_APP_ID, settings.ADZUNA_APP_KEY, settings.ADZUNA_COUNTRY)
-    return SampleJobSource()
+from .models import Application, ApplicationNote, JobPosting, Via
+from .providers import get_job_source
 
 
 @dataclass(frozen=True)
 class SearchResults:
     postings: list[Posting]
     ranking: RankingStrategy
-    is_sample: bool
+    source_name: str
 
 
 class ApplicationService:
@@ -74,12 +66,24 @@ class ApplicationService:
             application.restore(memento, via=self.via)
         return application
 
+    def add_note(self, application, text, kind=ApplicationNote.Kind.GENERAL):
+        application = self.get(application)
+        text = text.strip()
+        if not text:
+            raise InvalidNote("A note can't be empty.")
+        if kind not in ApplicationNote.Kind.values:
+            raise InvalidNote(f"Unknown note type “{kind}”.")
+        return ApplicationNote.objects.create(application=application, kind=kind, text=text, via=self.via)
+
+    def notes(self, application):
+        return list(self.get(application).note_entries.all())
+
     def search_jobs(self, keywords, location="", ranking=DEFAULT_RANKING):
         strategy = get_ranking(ranking)
         source = self.job_source or get_job_source()
         postings = source.search(keywords.strip(), location.strip(), self.SEARCH_LIMIT)
         self._remember(postings)
-        return SearchResults(strategy.rank(postings, keywords), strategy, source.is_sample)
+        return SearchResults(strategy.rank(postings, keywords), strategy, source.name)
 
     def save_posting(self, posting_id):
         """Adds a searched posting to the board in Saved. Returns (application, created)."""
