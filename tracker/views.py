@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Max, Q
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse, reverse_lazy
@@ -307,6 +307,62 @@ class JobSearchView(TemplateView):
         if is_htmx(self.request):
             return [f"{self.template_name}#results"]
         return [self.template_name]
+
+
+class SavedSearchesView(TemplateView):
+    template_name = "tracker/searches.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["searches"] = service_for(self.request).saved_searches()
+        return context
+
+
+class WatchSearchView(View):
+    http_method_names = ["post"]
+
+    def post(self, request):
+        try:
+            _, created = service_for(request).watch_search(
+                request.POST.get("q", ""), request.POST.get("where", ""), request.POST.get("rank", DEFAULT_RANKING)
+            )
+        except CoopTrackError as problem:
+            messages.error(request, str(problem))
+        else:
+            messages.success(request, "Search saved." if created else "You already saved this search.")
+        return redirect("tracker:searches")
+
+
+class CheckSearchView(View):
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        service = service_for(request)
+        try:
+            result = service.check_search(pk)
+        except NotFound as problem:
+            raise Http404(str(problem)) from problem
+        except JobSearchError as problem:
+            messages.error(request, str(problem))
+            return redirect("tracker:searches")
+        context = {
+            "result": result,
+            "postings": result.new_postings,
+            "saved_urls": service.saved_posting_urls(result.new_postings),
+        }
+        return TemplateResponse(request, "tracker/search_check.html", context)
+
+
+class UnwatchSearchView(View):
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        try:
+            service_for(request).unwatch(pk)
+        except NotFound as problem:
+            raise Http404(str(problem)) from problem
+        messages.success(request, "Saved search removed.")
+        return redirect("tracker:searches")
 
 
 class SavePostingView(View):

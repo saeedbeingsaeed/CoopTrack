@@ -1,4 +1,5 @@
 import datetime
+import re
 from dataclasses import dataclass
 
 
@@ -32,3 +33,17 @@ class JobSource:
 
     def search(self, keywords, location, limit):
         raise NotImplementedError
+
+
+COMPANY_ENDINGS = {"inc", "ltd", "limited", "corp", "corporation", "llc", "co"}
+
+
+def same_job_key(posting):
+    """What makes two postings the same job, whichever board they came from."""
+    company = [word for word in _words(posting.company) if word not in COMPANY_ENDINGS]
+    city = _words(posting.location.split(",")[0])  # "Toronto, ON" and "Toronto, Ontario" match
+    return " ".join(_words(posting.title)), " ".join(company), " ".join(city)
+
+
+def _words(text):
+    return re.findall(r"[a-z0-9]+", text.lower())

@@ -11,6 +11,8 @@ My SFWRTECH 4SA3 term project.
 - **Find jobs**: search job postings, sort them, and save one to your board. Postings come from whichever
   provider `JOB_PROVIDER` names: [Adzuna](https://developer.adzuna.com) (live), a local sample board, or a
   campus board. Several can be searched at once, and the same job on two boards is listed once.
+- **Saved searches**: save a search, then check it later and see only the postings you haven't seen before.
+  Works with any provider, from the website and the command line.
 - **Notes log**: add dated notes to an application (interview feedback, recruiter emails) and read them back
   as a history.
 - **Board**: drag applications from Saved to Offer. They only move forward (skipping is fine), anything open
@@ -52,6 +54,8 @@ python manage.py cooptrack --user you@example.com search "developer co-op" --whe
 python manage.py cooptrack --user you@example.com save s-5
 python manage.py cooptrack --user you@example.com note 12 "Recruiter wants a call Friday" --kind recruiter
 python manage.py cooptrack --user you@example.com notes 12
+python manage.py cooptrack --user you@example.com watch "developer co-op" --where Hamilton
+python manage.py cooptrack --user you@example.com check 1      # only postings not shown by an earlier check
 python manage.py cooptrack --user you@example.com --provider campus search "developer"   # one run, another provider
 ```
 

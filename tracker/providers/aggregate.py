@@ -2,14 +2,12 @@
 # It only knows the JobSource interface, so any provider can be one of them.
 
 import logging
-import re
 from concurrent.futures import ThreadPoolExecutor
 
 from ..domain.errors import JobSearchError
-from ..domain.postings import JobSource
+from ..domain.postings import JobSource, same_job_key
 
 log = logging.getLogger(__name__)
-COMPANY_ENDINGS = {"inc", "ltd", "limited", "corp", "corporation", "llc", "co"}
 
 
 class AggregateJobSource(JobSource):
@@ -41,13 +39,3 @@ def dedupe(postings):
             seen.add(key)
             unique.append(posting)
     return unique
-
-
-def same_job_key(posting):
-    company = [word for word in words(posting.company) if word not in COMPANY_ENDINGS]
-    city = words(posting.location.split(",")[0])  # "Toronto, ON" and "Toronto, Ontario" match
-    return " ".join(words(posting.title)), " ".join(company), " ".join(city)
-
-
-def words(text):
-    return re.findall(r"[a-z0-9]+", text.lower())

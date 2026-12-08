@@ -8,11 +8,12 @@
     {% if user.is_authenticated %}
       <nav class="flex items-center gap-1 text-sm" aria-label="Main">
         {% with current=request.resolver_match.url_name %}
-          {% url 'tracker:board' as board_url %}{% url 'tracker:table' as table_url %}{% url 'tracker:stats' as stats_url %}{% url 'tracker:jobs' as jobs_url %}
+          {% url 'tracker:board' as board_url %}{% url 'tracker:table' as table_url %}{% url 'tracker:stats' as stats_url %}{% url 'tracker:jobs' as jobs_url %}{% url 'tracker:searches' as searches_url %}
           <a href="{{ board_url }}" class="btn btn-ghost px-3 py-1.5 {% if current == 'board' %}bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white{% endif %}" {% if current == 'board' %}aria-current="page"{% endif %}>Board</a>
           <a href="{{ table_url }}" class="btn btn-ghost px-3 py-1.5 {% if current == 'table' %}bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white{% endif %}" {% if current == 'table' %}aria-current="page"{% endif %}>Table</a>
           <a href="{{ stats_url }}" class="btn btn-ghost px-3 py-1.5 {% if current == 'stats' %}bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white{% endif %}" {% if current == 'stats' %}aria-current="page"{% endif %}>Stats</a>
           <a href="{{ jobs_url }}" class="btn btn-ghost px-3 py-1.5 {% if current == 'jobs' %}bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white{% endif %}" {% if current == 'jobs' %}aria-current="page"{% endif %}>Find jobs</a>
+          <a href="{{ searches_url }}" class="btn btn-ghost px-3 py-1.5 {% if current == 'searches' or current == 'check_search' %}bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white{% endif %}" {% if current == 'searches' %}aria-current="page"{% endif %}>Saved searches</a>
         {% endwith %}
       </nav>
 

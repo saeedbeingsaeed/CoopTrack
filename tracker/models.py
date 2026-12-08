@@ -2,6 +2,7 @@ from django.conf import settings
 from django.db import models, transaction
 from django.utils import timezone
 
+from .domain.ranking import RANKINGS
 from .domain.stages import Stage, state_for
 from .domain.undo import StageMemento, UndoHistory
 from .scoping import OwnedQuerySet
@@ -173,6 +174,47 @@ class ApplicationNote(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} note on {self.application}"
+
+
+class SavedSearch(models.Model):
+    # A job search the user wants to re-run later. Each check only shows postings that
+    # aren't in `seen` yet, and seen ones are stored by "same job" key, not by provider id,
+    # so a job that turns up on a second board later doesn't count as new.
+    owner_field = "user"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_searches")
+    keywords = models.CharField(max_length=200)
+    location = models.CharField(max_length=120, blank=True)
+    ranking = models.CharField(max_length=20, default="match")
+    created_at = models.DateTimeField(default=timezone.now)
+    last_checked = models.DateTimeField(null=True, blank=True)
+
+    objects = OwnedQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "keywords", "location", "ranking"], name="one_search_each")
+        ]
+
+    def __str__(self):
+        return f"{self.keywords} ({self.location or 'anywhere'})"
+
+    @property
+    def ranking_label(self):
+        return RANKINGS[self.ranking].label
+
+
+class SeenPosting(models.Model):
+    search = models.ForeignKey(SavedSearch, on_delete=models.CASCADE, related_name="seen")
+    key = models.CharField(max_length=500)
+    first_seen = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["search", "key"], name="seen_once")]
+
+    def __str__(self):
+        return self.key
 
 
 class StageSnapshot(models.Model):

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block head_title %}New postings{% endblock %}
+{% block content %}
+  <div>
+    <h1 class="text-2xl font-semibold tracking-tight">New postings for “{{ result.search.keywords }}”</h1>
+    <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+      {{ postings|length }} new of {{ result.total }} from {{ result.source_name }}.
+      {% if result.previous_check %}Last checked {{ result.previous_check|timesince }} ago.{% else %}First check, so everything is new.{% endif %}
+      <a href="{% url 'tracker:searches' %}">Back to saved searches</a>
+    </p>
+  </div>
+
+  <div class="mt-6">
+    {% if postings %}
+      <ul class="grid gap-3 lg:grid-cols-2">
+        {% for posting in postings %}
+          {% include "partials/posting_card.html" %}
+        {% endfor %}
+      </ul>
+    {% else %}
+      {% include "partials/empty_state.html" with title="Nothing new" body="Every posting this search finds has already been shown to you." %}
+    {% endif %}
+  </div>
+{% endblock %}

@@ -9,6 +9,10 @@
 #   python manage.py cooptrack --user you@example.com save <id from a search>
 #   python manage.py cooptrack --user you@example.com note 12 "Recruiter wants a call Friday" --kind recruiter
 #   python manage.py cooptrack --user you@example.com notes 12
+#   python manage.py cooptrack --user you@example.com watch "developer co-op" --where Hamilton
+#   python manage.py cooptrack --user you@example.com watching
+#   python manage.py cooptrack --user you@example.com check 3
+#   python manage.py cooptrack --user you@example.com unwatch 3
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
@@ -65,6 +69,19 @@ class Command(BaseCommand):
         p.add_argument("keywords")
         p.add_argument("--where", default="")
         p.add_argument("--rank", default=DEFAULT_RANKING, choices=list(RANKINGS))
+
+        p = sub.add_parser("watch", help="save a search to check for new postings later")
+        p.add_argument("keywords")
+        p.add_argument("--where", default="")
+        p.add_argument("--rank", default=DEFAULT_RANKING, choices=list(RANKINGS))
+
+        sub.add_parser("watching", help="list your saved searches")
+
+        p = sub.add_parser("check", help="run a saved search and show only the new postings")
+        p.add_argument("id", type=int)
+
+        p = sub.add_parser("unwatch", help="remove a saved search")
+        p.add_argument("id", type=int)
 
         p = sub.add_parser("save", help="save a posting from a search to the board")
         p.add_argument("posting_id")
@@ -137,6 +154,38 @@ class Command(BaseCommand):
             self.stdout.write(f"  [{p.id}] {p.title} · {p.company}" + (f" · {extra}" if extra else ""))
         if results.postings:
             self.stdout.write("Save one with: save <id>")
+
+    def do_watch(self, service, options):
+        search, created = service.watch_search(options["keywords"], options["where"], options["rank"])
+        verb = "Saved search" if created else "You already had search"
+        self.stdout.write(self.style.SUCCESS(f"{verb} #{search.pk}: {search}. Run it with: check {search.pk}"))
+
+    def do_watching(self, service, options):
+        searches = service.saved_searches()
+        for search in searches:
+            checked = (
+                timezone.localtime(search.last_checked).strftime("%Y-%m-%d %H:%M") if search.last_checked else "never"
+            )
+            self.stdout.write(
+                f"#{search.pk:<4} {search}  sorted by {search.ranking_label.lower()}, last checked {checked}"
+            )
+        if not searches:
+            self.stdout.write("No saved searches.")
+
+    def do_check(self, service, options):
+        result = service.check_search(options["id"])
+        self.stdout.write(
+            f"{len(result.new_postings)} new of {result.total} from {result.source_name} for {result.search}:"
+        )
+        for p in result.new_postings:
+            extra = " · ".join(x for x in (p.pay, p.location) if x)
+            self.stdout.write(f"  [{p.id}] {p.title} · {p.company}" + (f" · {extra}" if extra else ""))
+        if result.new_postings:
+            self.stdout.write("Save one with: save <id>")
+
+    def do_unwatch(self, service, options):
+        service.unwatch(options["id"])
+        self.stdout.write(self.style.SUCCESS("Saved search removed."))
 
     def do_save(self, service, options):
         application, created = service.save_posting(options["posting_id"])

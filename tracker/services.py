@@ -6,12 +6,13 @@
 from dataclasses import dataclass
 
 from django.db import transaction
+from django.utils import timezone
 
-from .domain.errors import InvalidNote, NotFound, NothingToUndo
-from .domain.postings import Posting
-from .domain.ranking import DEFAULT_RANKING, RankingStrategy, get_ranking
+from .domain.errors import InvalidNote, InvalidSearch, NotFound, NothingToUndo
+from .domain.postings import Posting, same_job_key
+from .domain.ranking import DEFAULT_RANKING, RANKINGS, RankingStrategy, get_ranking
 from .domain.stages import Stage
-from .models import Application, ApplicationNote, JobPosting, Via
+from .models import Application, ApplicationNote, JobPosting, SavedSearch, SeenPosting, Via
 from .providers import get_job_source
 
 
@@ -20,6 +21,15 @@ class SearchResults:
     postings: list[Posting]
     ranking: RankingStrategy
     source_name: str
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    search: SavedSearch
+    new_postings: list[Posting]
+    total: int
+    source_name: str
+    previous_check: object  # when it was last checked before this time, or None
 
 
 class ApplicationService:
@@ -84,6 +94,50 @@ class ApplicationService:
         postings = source.search(keywords.strip(), location.strip(), self.SEARCH_LIMIT)
         self._remember(postings)
         return SearchResults(strategy.rank(postings, keywords), strategy, source.name)
+
+    def watch_search(self, keywords, location="", ranking=DEFAULT_RANKING):
+        """Saves a search to check again later. Returns (search, created)."""
+        keywords = keywords.strip()
+        if not keywords:
+            raise InvalidSearch("A saved search needs something to search for.")
+        if ranking not in RANKINGS:
+            raise InvalidSearch(f"Unknown sort order “{ranking}”.")
+        return SavedSearch.objects.get_or_create(
+            user=self.user, keywords=keywords, location=location.strip(), ranking=ranking
+        )
+
+    def saved_searches(self):
+        return list(SavedSearch.objects.for_user(self.user))
+
+    def get_search(self, search):
+        pk = getattr(search, "pk", search)
+        found = SavedSearch.objects.for_user(self.user).filter(pk=pk).first()
+        if found is None:
+            raise NotFound(f"You have no saved search with id {pk}.")
+        return found
+
+    def unwatch(self, search):
+        self.get_search(search).delete()
+
+    def check_search(self, search):
+        """Runs a saved search and returns only the postings not seen by an earlier check."""
+        search = self.get_search(search)
+        results = self.search_jobs(search.keywords, search.location, search.ranking)
+        seen = set(search.seen.values_list("key", flat=True))
+        new, keys = [], {}
+        for posting in results.postings:
+            key = "|".join(same_job_key(posting))
+            if key not in seen and key not in keys:
+                keys[key] = posting
+                new.append(posting)
+        previous = search.last_checked
+        with transaction.atomic():
+            SeenPosting.objects.bulk_create(
+                [SeenPosting(search=search, key=key) for key in keys], ignore_conflicts=True
+            )
+            search.last_checked = timezone.now()
+            search.save(update_fields=["last_checked"])
+        return CheckResult(search, new, len(results.postings), results.source_name, previous)
 
     def save_posting(self, posting_id):
         """Adds a searched posting to the board in Saved. Returns (application, created)."""

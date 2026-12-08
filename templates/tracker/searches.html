@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block head_title %}Saved searches{% endblock %}
+{% block content %}
+  <div>
+    <h1 class="text-2xl font-semibold tracking-tight">Saved searches</h1>
+    <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Check a saved search to see only the postings you haven't seen before.</p>
+  </div>
+
+  {% if searches %}
+    <ul class="mt-6 space-y-3">
+      {% for search in searches %}
+        <li class="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <div class="min-w-0">
+            <p class="text-sm font-semibold break-words">{{ search.keywords }}{% if search.location %} · {{ search.location }}{% endif %}</p>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400">
+              Sorted by {{ search.ranking_label|lower }} ·
+              {% if search.last_checked %}last checked {{ search.last_checked|timesince }} ago{% else %}not checked yet{% endif %}
+            </p>
+          </div>
+          <div class="flex gap-2">
+            <form method="post" action="{% url 'tracker:check_search' search.pk %}">{% csrf_token %}
+              <button type="submit" class="btn btn-primary px-3 py-1.5">Check for new</button>
+            </form>
+            <form method="post" action="{% url 'tracker:unwatch' search.pk %}">{% csrf_token %}
+              <button type="submit" class="btn btn-secondary px-3 py-1.5">Remove</button>
+            </form>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="mt-6">
+      {% include "partials/empty_state.html" with title="No saved searches yet" body="Run a search on Find jobs and choose “Save this search” to come back to it later." %}
+    </div>
+  {% endif %}
+{% endblock %}

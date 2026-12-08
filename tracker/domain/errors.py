@@ -24,3 +24,7 @@ class JobSearchError(CoopTrackError):
 
 class InvalidNote(CoopTrackError):
     pass
+
+
+class InvalidSearch(CoopTrackError):
+    pass
